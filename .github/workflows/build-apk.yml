@@ -1,0 +1,56 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+      # اگر پوشه android (یا بخشی از آن) آپلود نشده باشد، اینجا خودکار ساخته می‌شود.
+      # فایل‌های موجود بازنویسی نمی‌شوند.
+      - name: Make sure Android folder exists
+        run: |
+          flutter create --platforms=android --org ir.unimate --project-name unimate .
+          sed -i 's/android:label="unimate"/android:label="NeoUniMate"/' android/app/src/main/AndroidManifest.xml
+          rm -rf test
+          # مجوز اینترنت برای ابزار «اطلاعات شبکه»
+          grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+      # کلید امضای ثابت از GitHub Secrets (تا نسخه جدید روی قبلی نصب شود)
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/neounimate.p12
+            printf "storeFile=neounimate.p12\nstorePassword=%s\nkeyAlias=neounimate\nkeyPassword=%s\n" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > android/key.properties
+            echo "Release key OK"
+          else
+            echo "::warning::KEYSTORE_BASE64 secret not set - using temporary debug key"
+          fi
+      # مدل OCR فارسی (ketab-ocr v9، حدود ۲۳ مگابایت) داخل zip نیست؛ اینجا دانلود می‌شود.
+      # اگر دانلود ناقص باشد (کمتر از ۱ مگابایت) ساخت متوقف می‌شود.
+      - name: Download OCR model
+        run: |
+          mkdir -p assets/models
+          curl -L --retry 3 --fail -o assets/models/ketab_ocr.onnx https://huggingface.co/iw4p/ketab-ocr/resolve/main/models/v9.onnx
+          SIZE=$(stat -c%s assets/models/ketab_ocr.onnx)
+          echo "OCR model size: $SIZE bytes"
+          if [ "$SIZE" -lt 1048576 ]; then echo "::error::OCR model download failed (size $SIZE)"; exit 1; fi
+      - run: flutter pub get
+      - name: App icon
+        run: dart run flutter_launcher_icons
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NeoUniMate-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
