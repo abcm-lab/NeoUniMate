@@ -1,0 +1,69 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+// کلید امضای ثابت: در GitHub Actions از Secrets ساخته می‌شود
+def keyProps = new Properties()
+def keyPropsFile = rootProject.file("key.properties")
+if (keyPropsFile.exists()) {
+    keyPropsFile.withInputStream { keyProps.load(it) }
+}
+
+android {
+    namespace = "ir.unimate.unimate"
+    // اسکنر سند ML Kit (google_mlkit_document_scanner 0.4.0) با compileSdk 35 ساخته شده
+    compileSdk = 35
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        // لازم برای بسته نوتیفیکیشن
+        coreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        applicationId = "ir.unimate.unimate"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = 23
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    signingConfigs {
+        release {
+            if (keyPropsFile.exists()) {
+                storeFile = file(keyProps["storeFile"])
+                storePassword = keyProps["storePassword"]
+                keyAlias = keyProps["keyAlias"]
+                keyPassword = keyProps["keyPassword"]
+                storeType = "pkcs12"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // اگر کلید ثابت موجود باشد با آن امضا می‌شود؛ وگرنه کلید موقت
+            signingConfig = keyPropsFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.3"
+}
